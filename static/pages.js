@@ -62,6 +62,10 @@
       const {ArchiveStore}=await import('./archive-store.mjs');store=new ArchiveStore(packet.meta,packet.rows);
       const profile=await preview('profile');
       if(profile){const style=document.createElement('style');style.textContent=`.avatar.ariana,.profile-channel .channel-avatar{background-image:url("${profile}")}`;document.head.append(style);}
+      for(const id of ['profile-self','gifts-self','gifts-ariana']){
+        const url=await preview(id);
+        if(url)document.documentElement.style.setProperty(`--${id}`,`url("${url}")`);
+      }
       const subtitle=document.querySelector('.rail-brand small');if(subtitle)subtitle.textContent=`${packet.meta.people.self.name} и ${packet.meta.people.ariana.short}`;
       document.querySelectorAll('[data-perspective]').forEach(b=>b.textContent=packet.meta.people[b.dataset.perspective].short);
       gate.remove();resolveReady();

@@ -18,7 +18,7 @@ function person(key) {
   return {...original, name:localStorage.getItem(`archive-name-${key}`) || original.name};
 }
 function peer() { return state.perspective === 'self' ? 'ariana' : 'self'; }
-function avatar(key, extra='') { return `<span class="avatar ${key} ${extra}" aria-hidden="true">${key==='self' ? esc(person(key).initials) : ''}</span>`; }
+function avatar(key, extra='') { return `<span class="avatar ${key} ${extra}" aria-hidden="true"></span>`; }
 function dateLabel(date, full=false) {
   if (!date) return '';
   return new Date(date.slice(0,10)+'T12:00:00+03:00').toLocaleDateString('ru-RU', {day:'numeric',month:full?'long':'short',...(full?{year:'numeric'}:{}),timeZone:'Europe/Moscow'}).replace(' г.','');
@@ -41,7 +41,7 @@ async function api(path, params={}) {
 }
 function updateIdentity() {
   const p=person(peer());$('#peer-name').textContent=p.name;
-  $('#peer-avatar').className=`avatar ${peer()}`;$('#peer-avatar').textContent=peer()==='self'?p.initials:'';
+  $('#peer-avatar').className=`avatar ${peer()}`;$('#peer-avatar').textContent='';
   $('#peer-avatar').setAttribute('aria-label',`Профиль: ${p.name}`);
   document.title=`${p.name} · архив переписки`;
   $$('[data-perspective]').forEach(b=>{const selected=b.dataset.perspective===state.perspective;b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',String(selected));});
@@ -171,7 +171,13 @@ function openSheet(title,kind,markup){
   state.sheet=kind;$('#sheet-title').textContent=title;$('#sheet-body').innerHTML=markup;$('#sheet').hidden=false;$('#sheet-extra').hidden=true;$('#sheet').scrollTop=0;$('#context-menu').hidden=true;
 }
 function closeSheet(){state.sheet='';$('#sheet').hidden=true;state.searchToken++;state.galleryToken++;}
-function closeProfile(){$('#profile').hidden=true;}
+function closeProfile(){
+  const profile=$('#profile');
+  if(profile.hidden)return;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){profile.hidden=true;return;}
+  const token=state.profileCloseToken=(state.profileCloseToken||0)+1;
+  profile.animate([{transform:'translateX(0)'},{transform:'translateX(100%)'}],{duration:220,easing:'cubic-bezier(.4,0,.6,1)'}).finished.then(()=>{if(state.profileCloseToken===token)profile.hidden=true;}).catch(()=>{});
+}
 function openMenu(){
   const current=person(state.perspective);
   openSheet('Ваш архив','menu',`<div class="menu-identity">${avatar(state.perspective)}<div><strong>${esc(current.name)}</strong><small>Просмотр от вашего лица</small></div></div><div class="section-label">Смотреть от лица</div><div class="menu-perspective"><div class="perspective-control"><button data-perspective="self">Сергея</button><button data-perspective="ariana">Арианы</button></div></div>${[['search','search','Поиск в переписке'],['calendar','calendar','Перейти к дате'],['gallery','photo','Фото и видео'],['voices','mic','Голосовые и расшифровки'],['rounds','video','Видеокружочки'],['settings','more','Об архиве и оформление']].map(([action,i,label])=>`<button class="menu-item" data-action="${action}">${icon(i)}${label}</button>`).join('')}<div class="menu-stat">${fmt(state.meta.messages)} сообщений<br>${dateLabel(state.meta.first,true)} — ${dateLabel(state.meta.last,true)}<br>Локальный архив · только чтение</div>`);
@@ -236,10 +242,42 @@ async function loadGallery(more=false){
     if($('#gallery-more'))$('#gallery-more').onclick=()=>loadGallery(true);
   }catch(error){toast(error.message);}
 }
+const profileGifts = {
+  ring:{name:'Кольцо',sheet:'ariana',x:24,y:570},
+  bear:{name:'Мишка',sheet:'ariana',x:209,y:570},
+  present:{name:'Подарок',sheet:'ariana',x:394,y:570},
+  bear2:{name:'Мишка',sheet:'ariana',x:24,y:755},
+  heart:{name:'Сердце',sheet:'ariana',x:209,y:755},
+  clover:{name:'Клевер',sheet:'self',x:24,y:923},
+  noodles:{name:'Лапша',sheet:'self',x:209,y:923},
+  wreath:{name:'Венок',sheet:'self',x:394,y:923},
+  rocket:{name:'Ракета',sheet:'self',x:24,y:1110}
+};
+function giftIDs(key){return key==='self'?['ring','clover','noodles','wreath','rocket']:['ring','bear','present','bear2','heart'];}
+function giftArt(id){
+  const gift=profileGifts[id];
+  return `<span class="gift-art" style="--gift-sheet:var(--gifts-${gift.sheet});background-position:${gift.x/418*100}% ${gift.y/1110*100}%" role="img" aria-label="${esc(gift.name)}"></span>`;
+}
+function showProfileSection(kind){
+  ++state.galleryToken;
+  state.profileKind=kind;
+  $$('[data-profile-kind]').forEach(button=>{const selected=button.dataset.profileKind===kind;button.classList.toggle('selected',selected);button.setAttribute('aria-selected',String(selected));});
+  if(kind==='gifts'){
+    $('#profile-media').innerHTML=`<div class="gift-grid">${giftIDs(peer()).map(id=>`<button class="gift-card" data-gift="${id}" aria-label="${esc(profileGifts[id].name)}">${giftArt(id)}</button>`).join('')}</div>`;
+    return;
+  }
+  state.galleryKind=kind;state.galleryOffset=0;state.gallery=[];loadGallery(false);
+}
+function openGift(id){
+  const gift=profileGifts[id];if(!gift)return;
+  openSheet(gift.name,'gift',`<div class="gift-detail">${giftArt(id)}<h2>${esc(gift.name)}</h2></div>`);
+}
 function openProfile(){
+  state.profileCloseToken=(state.profileCloseToken||0)+1;
+  $('#profile').getAnimations().forEach(animation=>animation.cancel());
   closeSheet();const key=peer(),p=person(key),isAriana=key==='ariana';
-  $('#profile').innerHTML=`<div class="profile-hero ${isAriana?'':'self-profile'}"><div class="profile-top-actions"><button data-action="close-profile" aria-label="Назад к чату">${icon('back')}</button><button data-action="settings">Изм.</button></div>${avatar(key)}<h1>${esc(p.name)}</h1><p class="profile-status">архив профиля</p><div class="profile-actions">${[['call','phone','звонок'],['call','video','видео'],['sound','bell',state.mute?'без звука':'звук'],['search','search','поиск'],['settings','more','ещё']].map(([action,i,label])=>`<button data-action="${action}">${icon(i)}${label}</button>`).join('')}</div>${p.music?`<div class="profile-music">♫ ${esc(p.music.split(' · ')[0])} <span>${esc(p.music.split(' · ')[1]||'')}</span></div>`:''}</div><div class="profile-body">${p.channel?`<div class="profile-channel-label"><span>КАНАЛ</span><span>${p.channelSubscribers?esc(p.channelSubscribers)+' подписчиков · на скриншоте':'со скриншота'}</span></div><button class="profile-channel" data-channel="${esc(p.channel)}"><span class="channel-avatar" aria-hidden="true"></span><div><strong>${esc(p.channel)}</strong><span>${esc(p.channelPreview||'Сообщения канала в вашей переписке')}</span></div></button>`:''}<div class="profile-card">${p.phone?`<button class="profile-field" data-copy="${esc(p.phone)}"><small>мобильный</small><p class="blue">${esc(p.phone)}</p></button>`:''}${p.username?`<button class="profile-field" data-copy="${esc(p.username)}"><small>имя пользователя</small><p class="blue">${esc(p.username)}</p></button>`:''}${p.birthday?`<div class="profile-field"><small>день рождения</small><p>${esc(p.birthday)}${p.age?' ('+esc(p.age)+' лет)':''}</p></div>`:''}${p.bio?`<div class="profile-field"><small>о себе</small><p>${esc(p.bio)}</p></div>`:`<div class="profile-field"><small>профиль</small><p>${esc(p.name)}</p></div>`}</div><p class="profile-source">${isAriana?'Фото и данные из присланного скриншота. Статус не обновляется.':'Имя из переписки. Фото и дополнительные данные не предоставлены.'}</p><div class="segmented"><button data-profile-kind="media" class="selected">Медиа</button><button data-profile-kind="voice">Голосовые</button><button data-profile-kind="round">Кружочки</button></div><div id="profile-media"><div class="empty-note"><span class="spinner"></span></div></div></div>`;
-  $('#profile').hidden=false;$('#profile').scrollTop=0;state.galleryKind='media';state.galleryOffset=0;state.gallery=[];loadGallery(false);
+  $('#profile').innerHTML=`<div class="profile-hero ${isAriana?'':'self-profile'}"><div class="profile-top-actions"><button data-action="close-profile" aria-label="Назад к чату">${icon('back')}</button><button data-action="settings">Изм.</button></div>${avatar(key)}<div class="profile-nameplate"><h1>${esc(p.profileName||p.name)}</h1><p class="profile-status">архив профиля</p></div><div class="profile-actions">${[['call','phone','звонок'],...(isAriana?[['call','video','видео']]:[]),['sound','bell',state.mute?'без звука':'звук'],['search','search','поиск'],['settings','more','ещё']].map(([action,i,label])=>`<button data-action="${action}">${icon(i)}${label}</button>`).join('')}</div>${p.music?`<div class="profile-music">♫ ${esc(p.music.split(' · ')[0])} <span>${esc(p.music.split(' · ')[1]||'')}</span></div>`:''}</div><div class="profile-body">${p.channel?`<div class="profile-channel-label"><span>КАНАЛ</span><span>${p.channelSubscribers?esc(p.channelSubscribers)+' подписчиков · на скриншоте':'со скриншота'}</span></div><button class="profile-channel" data-channel="${esc(p.channel)}"><span class="channel-avatar" aria-hidden="true"></span><div><strong>${esc(p.channel)}</strong><span>${esc(p.channelPreview||'Сообщения канала в вашей переписке')}</span></div></button>`:''}<div class="profile-card">${p.phone?`<button class="profile-field" data-copy="${esc(p.phone)}"><small>мобильный</small><p class="blue">${esc(p.phone)}</p></button>`:''}${p.username?`<button class="profile-field" data-copy="${esc(p.username)}"><small>имя пользователя</small><p class="blue">${esc(p.username)}</p></button>`:''}${p.birthday?`<div class="profile-field"><small>день рождения</small><p>${esc(p.birthday)}${p.age?' ('+esc(p.age)+' лет)':''}</p></div>`:''}${p.bio?`<div class="profile-field"><small>о себе</small><p>${esc(p.bio)}</p></div>`:''}</div><p class="profile-source">Фото и оформление из присланных скриншотов. Статус не обновляется.</p><div class="segmented profile-tabs" role="tablist" aria-label="Разделы профиля"><button data-profile-kind="gifts" role="tab">Подарки <span aria-hidden="true">💍 🧸 🎁</span></button><button data-profile-kind="media" role="tab">Медиа</button><button data-profile-kind="voice" role="tab">Голосовые</button><button data-profile-kind="round" role="tab">Кружочки</button></div><div id="profile-media"></div></div>`;
+  $('#profile').hidden=false;$('#profile').scrollTop=0;showProfileSection('gifts');
 }
 function openSettings(){
   openSheet('Об архиве','settings',`<div class="setting-card"><div class="setting-row"><label for="name-self">Твоё имя</label><input type="text" id="name-self" value="${esc(person('self').name)}" maxlength="40"></div><div class="setting-row"><label for="name-ariana">Имя Арианы</label><input type="text" id="name-ariana" value="${esc(person('ariana').name)}" maxlength="40"></div><div class="setting-row"><label for="mute-media">Медиа без звука</label><input id="mute-media" type="checkbox" ${state.mute?'checked':''}></div></div><button class="primary-button" id="save-settings">Сохранить оформление</button><p class="setting-description">Смена стороны меняет расположение входящих и исходящих сообщений. Оригинальная история остаётся неизменной.</p><div class="section-label">Доступные данные</div><div class="setting-card"><div class="setting-row">${fmt(state.meta.messages)} сообщений</div><div class="setting-row">${fmt(state.meta.available.photo)} фото · ${fmt(state.meta.available.video)} видео</div><div class="setting-row">${fmt(state.meta.available.voice)} голосовых · ${fmt(state.meta.available.round)} кружочка</div><div class="setting-row">${fmt(state.meta.available.transcripts)} расшифровок</div></div><p class="setting-description">Это локальный архив для чтения. Сообщения не отправляются, звонки и живые статусы недоступны. Расшифровки созданы автоматически и могут содержать ошибки. Более ранние экспорты дополняют поздние; сохранён последний доступный вариант текста.</p><div class="section-label">Источники истории</div>${state.meta.sources.map(s=>`<p class="source-row">${esc(s.name)} · ${fmt(s.messages)}</p>`).join('')}<p class="setting-description">Медиа читаются из исходных папок Telegram Desktop в «Загрузках». Не удаляй и не переименовывай их. Доступ к сайту открыт только на этом компьютере.</p>`);
@@ -345,7 +383,8 @@ document.addEventListener('click',event=>{
   if(button.dataset.transcript){const text=$(`#transcript-${button.dataset.transcript}`);text.hidden=!text.hidden;const id=Number(button.dataset.transcript);if(text.hidden)state.expandedTranscripts.delete(id);else state.expandedTranscripts.add(id);button.setAttribute('aria-expanded',String(!text.hidden));$('span',button).textContent=text.hidden?'Расшифровка':'Скрыть расшифровку';return;}
   if(button.hasAttribute('data-search-kind')){state.searchKind=button.dataset.searchKind;$$('[data-search-kind]').forEach(b=>b.classList.toggle('selected',b===button));runSearch(false);return;}
   if(button.dataset.galleryKind){openGallery(button.dataset.galleryKind);return;}
-  if(button.dataset.profileKind){state.galleryKind=button.dataset.profileKind;$$('[data-profile-kind]').forEach(b=>b.classList.toggle('selected',b===button));loadGallery(false);return;}
+  if(button.dataset.profileKind){showProfileSection(button.dataset.profileKind);return;}
+  if(button.dataset.gift){openGift(button.dataset.gift);return;}
   if(button.dataset.copy){copy(button.dataset.copy);return;}
   if(button.dataset.copyMessage){const row=state.map.get(Number(button.dataset.copyMessage));copy(row.text||row.media.find(m=>m.transcript)?.transcript||preview(row));$('#context-menu').hidden=true;return;}
   if(button.dataset.copyLink){copy(`${location.origin}${location.pathname}?message=${button.dataset.copyLink}&view=${state.perspective}`);$('#context-menu').hidden=true;return;}
