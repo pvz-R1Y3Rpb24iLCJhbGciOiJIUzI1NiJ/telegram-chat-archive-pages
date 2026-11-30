@@ -74,6 +74,7 @@ function mediaMarkup(row, media, index) {
   if(type==='video')return `<button class="photo-message" data-open-media="${id}" data-media-index="${index}" aria-label="Смотреть видео" style="aspect-ratio:${media.width||4}/${media.height||3};max-height:380px">${media.thumb?`<img src="${mediaURL(media.thumb)}" loading="lazy" alt="Превью видео">`:`<video src="${mediaURL(media.file)}#t=0.1" preload="metadata" muted playsinline></video>`}<span class="video-play">${icon('play')}</span><span class="video-badge">${esc(duration(media)||'Видео')}</span></button>`;
   if(type==='round')return `<button class="round-player" data-round="${id}" aria-label="Воспроизвести видеокружочек">${media.thumb?`<img src="${mediaURL(media.thumb)}" loading="lazy" alt="Видеокружочек">`:''}<span class="video-play">${icon('play')}</span><span class="round-duration">${esc(duration(media))}</span></button>${transcriptMarkup(row,media)}`;
   if(type==='voice'||type==='audio')return `<div class="voice-card"><button class="audio-toggle" data-audio="${id}" aria-label="Воспроизвести голосовое сообщение">${icon(state.audioId===id&&state.audio&&!state.audio.paused?'pause':'play')}</button><div class="voice-info"><div class="wave-track" data-seek="${id}" aria-hidden="true">${waveform(id)}</div><div class="voice-duration" data-duration="${id}">${esc(duration(media)||media.status)}</div></div></div>${transcriptMarkup(row,media)}`;
+  if(window.hostedArchive)return `<button class="file-link" data-open-media="${id}" data-media-index="${index}">${icon('file')}<span>${esc(media.title||'Файл')}<small>${esc(media.status)}</small></span></button>`;
   return `<a class="file-link" href="${mediaURL(media.file)}" download>${icon('file')}<span>${esc(media.title||'Файл')}<small>${esc(media.status)}</small></span></a>`;
 }
 function transcriptMarkup(row,media) {
@@ -317,7 +318,7 @@ function showViewer(row,media){
 }
 function closeViewer(){ $$('video,audio',$('#viewer')).forEach(v=>v.pause());$('#viewer-content').innerHTML='';$('#viewer').close();}
 $('#viewer-close').onclick=closeViewer;
-$('#viewer').addEventListener('cancel',()=>{$$('video,audio',$('#viewer')).forEach(v=>v.pause());});
+$('#viewer').addEventListener('cancel',event=>{event.preventDefault();closeViewer();});
 $('#viewer-goto').onclick=()=>{const id=viewerCurrent?.id;closeViewer();if(id)jumpTo(id);};
 function viewerStep(delta){const row=viewerItems[state.viewerIndex+delta];if(!row)return;state.viewerIndex+=delta;$$('video,audio',$('#viewer')).forEach(v=>v.pause());showViewer(row,row.media.find(m=>m.file));}
 $('#viewer-prev').onclick=()=>viewerStep(-1);$('#viewer-next').onclick=()=>viewerStep(1);
